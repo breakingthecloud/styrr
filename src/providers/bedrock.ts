@@ -1,3 +1,4 @@
+import { textOf, toConverseContent } from '../content.js';
 import type { StyrProvider, ProviderCallParams, ProviderCallResponse } from './base.js';
 import type { StyrStreamEvent, StyrStreamUsage } from '../stream.js';
 
@@ -5,8 +6,7 @@ export class BedrockProvider implements StyrProvider {
   readonly name = 'bedrock';
 
   async call(params: ProviderCallParams): Promise<ProviderCallResponse> {
-    const { model, messages, maxTokens, temperature, tools, signal } = params;
-    const region = params.baseUrl || 'us-east-1';
+    const region = resolveRegion(params.baseUrl);
 
     let BedrockRuntimeClient: any;
     let ConverseCommand: any;
@@ -22,67 +22,7 @@ export class BedrockProvider implements StyrProvider {
       );
     }
 
-    const modelId = mapModelId(model);
-
-    const systemMessages: { text: string }[] = [];
-    const converseMessages: any[] = [];
-
-    for (const msg of messages) {
-      if (msg.role === 'system') {
-        systemMessages.push({ text: msg.content });
-      } else if (msg.role === 'user') {
-        converseMessages.push({ role: 'user', content: [{ text: msg.content }] });
-      } else if (msg.role === 'assistant') {
-        const content: any[] = [];
-        if (msg.content) content.push({ text: msg.content });
-        if (msg.tool_calls?.length) {
-          for (const tc of msg.tool_calls) {
-            content.push({
-              toolUse: {
-                toolUseId: tc.id,
-                name: tc.name || tc.function?.name,
-                input: typeof tc.arguments === 'string' ? JSON.parse(tc.arguments) : (tc.arguments || {}),
-              },
-            });
-          }
-        }
-        converseMessages.push({ role: 'assistant', content });
-      } else if (msg.role === 'tool') {
-        converseMessages.push({
-          role: 'user',
-          content: [{
-            toolResult: {
-              toolUseId: msg.tool_call_id || '',
-              content: [{ text: msg.content }],
-              status: 'success',
-            },
-          }],
-        });
-      }
-    }
-
-    const input: any = {
-      modelId,
-      messages: converseMessages,
-      inferenceConfig: {
-        maxTokens: maxTokens ?? 4096,
-        temperature: temperature ?? 0.7,
-      },
-    };
-
-    if (systemMessages.length > 0) input.system = systemMessages;
-
-    if (tools?.length) {
-      input.toolConfig = {
-        tools: tools.map(t => ({
-          toolSpec: {
-            name: t.function.name,
-            description: t.function.description,
-            inputSchema: { json: t.function.parameters },
-          },
-        })),
-      };
-    }
+    const input = buildConverseInput(params);
 
     const client = new BedrockRuntimeClient({ region });
     const command = new ConverseCommand(input);
@@ -110,8 +50,7 @@ export class BedrockProvider implements StyrProvider {
   }
 
   async *stream(params: ProviderCallParams): AsyncGenerator<StyrStreamEvent> {
-    const { model, messages, maxTokens, temperature, tools, signal } = params;
-    const region = params.baseUrl || 'us-east-1';
+    const region = resolveRegion(params.baseUrl);
 
     let BedrockRuntimeClient: any;
     let ConverseStreamCommand: any;
@@ -125,67 +64,8 @@ export class BedrockProvider implements StyrProvider {
       );
     }
 
-    const modelId = mapModelId(model);
-
-    const systemMessages: { text: string }[] = [];
-    const converseMessages: any[] = [];
-
-    for (const msg of messages) {
-      if (msg.role === 'system') {
-        systemMessages.push({ text: msg.content });
-      } else if (msg.role === 'user') {
-        converseMessages.push({ role: 'user', content: [{ text: msg.content }] });
-      } else if (msg.role === 'assistant') {
-        const content: any[] = [];
-        if (msg.content) content.push({ text: msg.content });
-        if (msg.tool_calls?.length) {
-          for (const tc of msg.tool_calls) {
-            content.push({
-              toolUse: {
-                toolUseId: tc.id,
-                name: tc.name || tc.function?.name,
-                input: typeof tc.arguments === 'string' ? JSON.parse(tc.arguments) : (tc.arguments || {}),
-              },
-            });
-          }
-        }
-        converseMessages.push({ role: 'assistant', content });
-      } else if (msg.role === 'tool') {
-        converseMessages.push({
-          role: 'user',
-          content: [{
-            toolResult: {
-              toolUseId: msg.tool_call_id || '',
-              content: [{ text: msg.content }],
-              status: 'success',
-            },
-          }],
-        });
-      }
-    }
-
-    const input: any = {
-      modelId,
-      messages: converseMessages,
-      inferenceConfig: {
-        maxTokens: maxTokens ?? 4096,
-        temperature: temperature ?? 0.7,
-      },
-    };
-
-    if (systemMessages.length > 0) input.system = systemMessages;
-
-    if (tools?.length) {
-      input.toolConfig = {
-        tools: tools.map(t => ({
-          toolSpec: {
-            name: t.function.name,
-            description: t.function.description,
-            inputSchema: { json: t.function.parameters },
-          },
-        })),
-      };
-    }
+    const input = buildConverseInput(params);
+    const modelId = input.modelId;
 
     const client = new BedrockRuntimeClient({ region });
     const command = new ConverseStreamCommand(input);
@@ -256,10 +136,89 @@ export class BedrockProvider implements StyrProvider {
   }
 }
 
-function mapModelId(model: string): string {
-  if (model.includes(':')) return model.split(':')[0];
-  if (model.startsWith('anthropic/')) return model.replace('anthropic/', '');
-  if (model.startsWith('meta/')) return model.replace('meta/', '');
-  if (model.startsWith('mistral/')) return model.replace('mistral/', '');
+/**
+ * Bedrock reads `baseUrl` as the AWS Region. The router may pass a default HTTP base URL when the provider
+ * was inferred from the model ID (SoW-OSS-012), so only a Region-shaped value is accepted.
+ */
+export function resolveRegion(baseUrl?: string): string {
+  if (baseUrl && /^[a-z]{2}(-gov)?-[a-z]+-\d$/.test(baseUrl)) return baseUrl;
+  return (globalThis as any).process?.env?.AWS_REGION || 'us-east-1';
+}
+
+/** Converse request from Styrr params (shared by call and stream). */
+export function buildConverseInput(params: ProviderCallParams): any {
+  const { model, messages, maxTokens, temperature, tools } = params;
+  const systemMessages: { text: string }[] = [];
+  const converseMessages: any[] = [];
+
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      systemMessages.push({ text: textOf(msg.content) });
+    } else if (msg.role === 'user') {
+      converseMessages.push({ role: 'user', content: toConverseContent(msg.content) });
+    } else if (msg.role === 'assistant') {
+      const content: any[] = [];
+      const text = textOf(msg.content);
+      if (text) content.push({ text });
+      if (msg.tool_calls?.length) {
+        for (const tc of msg.tool_calls) {
+          content.push({
+            toolUse: {
+              toolUseId: tc.id,
+              name: tc.name || tc.function?.name,
+              input: typeof tc.arguments === 'string' ? JSON.parse(tc.arguments) : (tc.arguments || {}),
+            },
+          });
+        }
+      }
+      converseMessages.push({ role: 'assistant', content });
+    } else if (msg.role === 'tool') {
+      converseMessages.push({
+        role: 'user',
+        content: [{
+          toolResult: {
+            toolUseId: msg.tool_call_id || '',
+            content: [{ text: textOf(msg.content) }],
+            status: 'success',
+          },
+        }],
+      });
+    }
+  }
+
+  const input: any = {
+    modelId: mapModelId(model),
+    messages: converseMessages,
+    inferenceConfig: {
+      maxTokens: maxTokens ?? 4096,
+      temperature: temperature ?? 0.7,
+    },
+  };
+  if (systemMessages.length > 0) input.system = systemMessages;
+  if (tools?.length) {
+    input.toolConfig = {
+      tools: tools.map(t => ({
+        toolSpec: {
+          name: t.function.name,
+          description: t.function.description,
+          inputSchema: { json: t.function.parameters },
+        },
+      })),
+    };
+  }
+  return input;
+}
+
+/**
+ * Bedrock model ID from a Styrr model ID.
+ * Keeps Bedrock IDs intact, including the version suffix (`...-v1:0`) and inference-profile prefixes
+ * (`us.`, `global.`, ...). Only non-numeric Styrr/OpenRouter suffixes such as `:free` are dropped (SoW-OSS-012 B1).
+ */
+export function mapModelId(model: string): string {
+  if (model.startsWith('anthropic/')) model = model.replace('anthropic/', '');
+  else if (model.startsWith('meta/')) model = model.replace('meta/', '');
+  else if (model.startsWith('mistral/')) model = model.replace('mistral/', '');
+  const i = model.lastIndexOf(':');
+  if (i > 0 && !/^\d+$/.test(model.slice(i + 1))) return model.slice(0, i);
   return model;
 }

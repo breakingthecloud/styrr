@@ -2,6 +2,7 @@ import type { StyrProvider, ProviderCallParams, ProviderCallResponse } from './b
 import type { StyrStreamEvent } from '../stream.js';
 import { openAIStreamToEvents } from '../stream.js';
 import { toWireToolCall } from '../sanitize.js';
+import { toOpenAIContent } from '../content.js';
 
 export class OpenAICompatProvider implements StyrProvider {
   readonly name = 'openai-compat';
@@ -12,7 +13,7 @@ export class OpenAICompatProvider implements StyrProvider {
     const apiKey = params.apiKey || '';
 
     const normalizedMessages = messages.map(m => {
-      const msg: any = { role: m.role, content: m.content };
+      const msg: any = { role: m.role, content: toOpenAIContent(m.content) };
       if (m.tool_call_id) msg.tool_call_id = m.tool_call_id;
       if (m.tool_calls?.length) {
         // Idempotent (SoW-OSS-003): safe even if router already normalized
@@ -75,7 +76,7 @@ export class OpenAICompatProvider implements StyrProvider {
     const apiKey = params.apiKey || '';
 
     const normalizedMessages = messages.map(m => {
-      const msg: any = { role: m.role, content: m.content };
+      const msg: any = { role: m.role, content: toOpenAIContent(m.content) };
       if (m.tool_call_id) msg.tool_call_id = m.tool_call_id;
       if (m.tool_calls?.length) {
         // Idempotent (SoW-OSS-003): safe even if router already normalized

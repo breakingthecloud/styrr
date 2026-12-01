@@ -1,6 +1,7 @@
+import type { StyrContent } from '../content.js';
 export interface ProviderCallParams {
   model: string;
-  messages: { role: string; content: string; tool_call_id?: string; tool_calls?: any[] }[];
+  messages: { role: string; content: StyrContent; tool_call_id?: string; tool_calls?: any[] }[];
   maxTokens?: number;
   temperature?: number;
   responseFormat?: 'json' | 'text';

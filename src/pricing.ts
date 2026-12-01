@@ -59,6 +59,12 @@ export const MODEL_PRICING: ModelPricing[] = [
   // Paid — Meta (via OpenRouter)
   { model: 'meta-llama/llama-3.3-70b-instruct', provider: 'openrouter', inputPer1K: 0.0004, outputPer1K: 0.0004, contextWindow: 131072, avgLatencyMs: 1200, qualityScore: 78 },
 
+  // Amazon Bedrock (SoW-OSS-012). Rates: AWS Price List, offer AmazonBedrockFoundationModels, us-east-1, published 2026-11-23.
+  // "standard" tier; `us.` = in-Region profile, `global.` = global profile. Prompts over 200K tokens may bill at long-context rates.
+  // Context window from the Bedrock model card. Add other Bedrock models only with a verified context window.
+  { model: 'us.anthropic.claude-sonnet-5-5', provider: 'bedrock', inputPer1K: 0.0022, outputPer1K: 0.011, contextWindow: 1_000_000, qualityScore: 95 },
+  { model: 'global.anthropic.claude-sonnet-5-5', provider: 'bedrock', inputPer1K: 0.002, outputPer1K: 0.01, contextWindow: 1_000_000, qualityScore: 95 },
+
   // Local (Ollama)
   { model: 'ollama/llama3.2', provider: 'ollama', inputPer1K: 0, outputPer1K: 0, contextWindow: 8192, avgLatencyMs: 5000, qualityScore: 60 },
 ];

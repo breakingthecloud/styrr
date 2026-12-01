@@ -17,7 +17,8 @@ export interface StyrModel {
 
 export interface StyrMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string;
+  /** Plain text, or text + image parts for vision models (SoW-OSS-012). */
+  content: StyrContent;
   tool_call_id?: string;
 }
 
@@ -88,6 +89,7 @@ export interface StyrCallOptions {
 }
 
 import { getProviderForModel, DEFAULT_PROVIDER_BASE_URLS } from './providers/index.js';
+import { contentLength, ImagesNotSupportedError, type StyrContent } from './content.js';
 import type { ProviderCallParams } from './providers/index.js';
 import type { StyrStreamEvent } from './stream.js';
 import { selectByStrategy, fitsContext } from './pricing.js';
@@ -214,7 +216,7 @@ export class StyrRouter {
   async call(messages: StyrMessage[], options?: StyrCallOptions): Promise<StyrResponse> {
     const errors: { model: string; error: string }[] = [];
     const strategy = options?.strategy ?? this.config.strategy ?? 'fallback';
-    const inputChars = messages.reduce((n, m) => n + (m.content?.length || 0), 0);
+    const inputChars = messages.reduce((n, m) => n + contentLength(m.content), 0);
     const models = this.orderedModels(strategy, inputChars);
     let workingMessages: StyrMessage[] = messages;
 
@@ -233,6 +235,15 @@ export class StyrRouter {
 
           if (status === 401) {
             throw new Error(`Styrr: Auth/validation error on ${model.id}: ${errorMsg}`);
+          }
+
+          if (err instanceof ImagesNotSupportedError) {
+            // SoW-OSS-012: not retryable on this model — go straight to the next one.
+            errors.push({ model: model.id, error: errorMsg });
+            if (this.config.onFallback && i < models.length - 1) {
+              this.config.onFallback(model.id, errorMsg, models[i + 1].id);
+            }
+            break;
           }
 
           if (status === 400 && isArgumentsValidationError(status, errorMsg)) {
@@ -291,7 +302,7 @@ export class StyrRouter {
   async *stream(messages: StyrMessage[], options?: StyrCallOptions): AsyncGenerator<StyrStreamEvent> {
     const errors: { model: string; error: string }[] = [];
     const strategy = options?.strategy ?? this.config.strategy ?? 'fallback';
-    const inputChars = messages.reduce((n, m) => n + (m.content?.length || 0), 0);
+    const inputChars = messages.reduce((n, m) => n + contentLength(m.content), 0);
     const models = this.orderedModels(strategy, inputChars);
     let workingMessages: StyrMessage[] = messages;
 
@@ -463,6 +474,9 @@ export { estimateCost, findPricing, selectByStrategy, fitsContext, MODEL_PRICING
 export type { ModelPricing, RoutingStrategy } from './pricing.js';
 
 export { getProviderForModel } from './providers/index.js';
+export { hasImages, textOf, contentLength, ImagesNotSupportedError } from './content.js';
+export type { StyrContent, StyrContentPart, StyrImageFormat } from './content.js';
+export { mapModelId } from './providers/bedrock.js';
 export { OpenAICompatProvider, BedrockProvider, HuggingFaceProvider, DEFAULT_PROVIDER_BASE_URLS } from './providers/index.js';
 export type { StyrProvider } from './providers/index.js';
 

@@ -11,6 +11,7 @@
 
 | Versión | Git tag | Fecha (git) | Fecha (npm) | Resumen |
 |---------|---------|-------------|-------------|---------|
+| **0.8.0** | `v0.8.0` | _pendiente_ | _pendiente_ | Bedrock: IDs de perfil `us.`/`global.` intactos, imágenes en mensajes, región, tarifa Sonnet 5.5 |
 | **0.7.1** | `v0.7.1` | 2026-10-26 | 2026-10-26 | OpenCode Go + multi-provider keys/headers + catalog ranking (0.7.0 atascado por bug npm) |
 | **0.6.0** | `v0.6.0` | 2026-08-08 | 2026-08-08 14:12 UTC | Sanitización tool_call + quality routing + demotion |
 | **0.5.0** | `v0.5.0` | 2026-08-02 | 2026-08-02 21:38 UTC | Bedrock AgentCore cross-provider fallback |
@@ -28,6 +29,21 @@
 > Notas: `v0.1.1`, `v0.5.0`, `styrr-strands@0.1.1` retroactivos 2026-08-25.
 
 ---
+
+## v0.8.0 — _pendiente de publicar_ — Bedrock IDs + imágenes (SoW-OSS-012)
+
+**Arreglos** (encontrados probando contra Bedrock real en el spike de frames FRM-005):
+- `mapModelId` ya no corta el ID en el primer `:`. `us.anthropic.claude-sonnet-4-5-20250929-v1:0` y `us.amazon.nova-lite-v1:0` daban «The provided model identifier is invalid». Solo se quitan sufijos no numéricos como `:free`.
+- Con el proveedor inferido del ID, el router pasaba la URL de OpenRouter como región a Bedrock. `resolveRegion()` solo acepta un valor con forma de región; si no, usa `AWS_REGION` o `us-east-1`.
+
+**Nuevo:**
+- `StyrMessage.content` acepta `string | StyrContentPart[]` (`{ type: 'text' }`, `{ type: 'image', format, bytes | base64 }`). Un `content: string` funciona igual que antes.
+- Bedrock arma bloques `image` de Converse; OpenAI-compatible usa `image_url` con data URL; Hugging Face lanza `ImagesNotSupportedError` y el router pasa directo al siguiente modelo.
+- Los perfiles de inferencia (`us.`, `global.`, `eu.`, `apac.`… + proveedor) se enrutan solos a Bedrock.
+- Tarifa de Claude Sonnet 5.5 en Bedrock (`us.` y `global.`) desde la lista oficial de precios de AWS (2026-11-23).
+- Exporta `hasImages`, `textOf`, `contentLength`, `ImagesNotSupportedError`, `mapModelId` y los tipos `StyrContent*`.
+
+**Verificado:** 61 tests; prueba real contra Bedrock (cuenta 665338395650) con un fotograma JPEG por `us.anthropic.claude-sonnet-4-5-20250929-v1:0`.
 
 ## v0.7.1 — 2026-10-26 — OpenCode Go + multi-provider + catalog ranking
 

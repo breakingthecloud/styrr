@@ -1,3 +1,4 @@
+import { hasImages, textOf, ImagesNotSupportedError, type StyrContent } from '../content.js';
 import type { StyrProvider, ProviderCallParams, ProviderCallResponse } from './base.js';
 import type { StyrStreamEvent } from '../stream.js';
 import { openAIStreamToEvents } from '../stream.js';
@@ -83,18 +84,19 @@ export class HuggingFaceProvider implements StyrProvider {
   }
 }
 
-function buildPrompt(modelId: string, messages: { role: string; content: string }[]): string {
+function buildPrompt(modelId: string, messages: { role: string; content: StyrContent }[]): string {
+  if (messages.some(m => hasImages(m.content))) throw new ImagesNotSupportedError('huggingface');
   const sysMsg = messages.find(m => m.role === 'system');
   const otherMsgs = messages.filter(m => m.role !== 'system');
 
   let prompt = '';
-  if (sysMsg) prompt += `<|system|>\n${sysMsg.content}\n`;
+  if (sysMsg) prompt += `<|system|>\n${textOf(sysMsg.content)}\n`;
 
   for (const msg of otherMsgs) {
     if (msg.role === 'user') {
-      prompt += `<|user|>\n${msg.content}\n`;
+      prompt += `<|user|>\n${textOf(msg.content)}\n`;
     } else if (msg.role === 'assistant') {
-      prompt += `<|assistant|>\n${msg.content}\n`;
+      prompt += `<|assistant|>\n${textOf(msg.content)}\n`;
     }
   }
 

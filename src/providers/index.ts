@@ -29,6 +29,9 @@ export const DEFAULT_PROVIDER_BASE_URLS: Record<string, string> = {
   ollama: 'http://localhost:11434/v1',
 };
 
+/** Bedrock inference-profile prefixes (cross-Region inference): us.anthropic..., global.openai..., etc. */
+const BEDROCK_PROFILE = /^(us|eu|apac|global|us-gov|jp|au|ca)\.(anthropic|amazon|meta|mistral|cohere|ai21|openai|twelvelabs|deepseek|qwen|writer)\./;
+
 const MODEL_PREFIX_MAP: { prefix: string; provider: string }[] = [
   { prefix: 'anthropic.claude', provider: 'bedrock' },
   { prefix: 'meta.llama', provider: 'bedrock' },
@@ -54,6 +57,8 @@ export function getProviderForModel(model: StyrModel): StyrProvider {
   if (model.baseUrl) {
     return new OpenAICompatProvider();
   }
+
+  if (BEDROCK_PROFILE.test(model.id)) return new BedrockProvider();
 
   for (const { prefix, provider } of MODEL_PREFIX_MAP) {
     if (model.id.startsWith(prefix)) {
